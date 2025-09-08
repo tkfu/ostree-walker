@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OSTree Explorer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 300;
+        }
+
+        .header p {
+            opacity: 0.8;
+            font-size: 1.1em;
+        }
+
+        .input-section {
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .url-input {
+            flex: 1;
+            min-width: 300px;
+            padding: 15px 20px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+
+        .url-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .explore-btn {
+            padding: 15px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .explore-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .explore-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            display: none;
+            background: #f8d7da;
+            color: #721c24;
+            padding: 20px;
+            margin: 20px;
+            border-radius: 8px;
+            border: 1px solid #f5c6cb;
+        }
+
+        .commit-info {
+            display: none;
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+        }
+
+        .commit-info h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .info-item {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .info-item h3 {
+            color: #495057;
+            margin-bottom: 10px;
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .info-item p {
+            color: #2c3e50;
+            font-size: 1.1em;
+            word-break: break-all;
+        }
+
+        .directory-tree {
+            display: none;
+            padding: 30px;
+        }
+
+        .tree-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .controls label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 14px;
+            color: #6c757d;
+            cursor: pointer;
+        }
+        
+        .controls input[type="checkbox"] {
+            margin: 0;
+        }
+
+        .tree-header h2 {
+            color: #2c3e50;
+            font-size: 1.8em;
+        }
+
+        .stats {
+            background: #e3f2fd;
+            color: #1565c0;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: 600;
+        }
+
+        .tree-item {
+            margin: 5px 0;
+            cursor: pointer;
+            padding: 8px 12px;
+            border-radius: 6px;
+            transition: background-color 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .tree-item:hover {
+            background: #f8f9fa;
+        }
+
+        .tree-item.expanded {
+            background: #e3f2fd;
+        }
+
+        .tree-icon {
+            font-size: 1.2em;
+            width: 20px;
+            text-align: center;
+        }
+
+        .tree-name {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 14px;
+        }
+
+        .tree-item.directory {
+            font-weight: 600;
+        }
+
+        .tree-item.file {
+            color: #6c757d;
+        }
+
+        .download-btn {
+            background: #007bff;
+            border: none;
+            cursor: pointer;
+            font-size: 1.1em;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-left: auto;
+            color: white;
+            transition: all 0.2s ease;
+        }
+
+        .download-btn:hover {
+            background: #0056b3;
+            transform: scale(1.05);
+        }
+
+        .download-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .symlink-info {
+            font-size: 12px;
+            color: #6c757d;
+            margin-left: 8px;
+            font-style: italic;
+        }
+        
+        .symlink-info.symlink {
+            color: #007bff;
+            font-weight: 500;
+        }
+
+        .tree-children {
+            margin-left: 30px;
+            border-left: 2px solid #e9ecef;
+            padding-left: 15px;
+            display: none;
+        }
+
+        .tree-children.expanded {
+            display: block;
+        }
+
+        .loading-item {
+            color: #6c757d;
+            font-style: italic;
+            padding: 8px 12px;
+            margin-left: 30px;
+        }
+
+        .empty-directory {
+            color: #6c757d;
+            font-style: italic;
+            padding: 8px 12px;
+            margin-left: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .input-group {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .url-input {
+                min-width: auto;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌳 OSTree Explorer</h1>
+            <p>Explore OSTree repositories interactively</p>
+        </div>
+
+        <div class="input-section">
+            <div class="input-group">
+                <input type="url" class="url-input" id="commitUrl" 
+                       placeholder="Enter OSTree commit URL"
+                       value="file:///Users/jon/scratchpad/js-ostree-reader/ostree-repo/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit">
+                <button class="explore-btn" id="exploreBtn">Explore Repository</button>
+            </div>
+            <div style="margin-top: 15px; font-size: 0.9em; color: #6c757d;">
+                <strong>Examples:</strong><br>
+                • Local file: <code>file:///path/to/repo/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit</code><br>
+                • Remote HTTP: <code>https://example.com/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit</code>
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Fetching and parsing OSTree repository...</p>
+        </div>
+
+        <div class="error" id="error"></div>
+
+        <div class="commit-info" id="commitInfo">
+            <h2>📋 Commit Information</h2>
+            <div class="info-grid">
+                <div class="info-item">
+                    <h3>Subject</h3>
+                    <p id="commitSubject"></p>
+                </div>
+                <div class="info-item">
+                    <h3>Timestamp</h3>
+                    <p id="commitTimestamp"></p>
+                </div>
+                <div class="info-item">
+                    <h3>Parent</h3>
+                    <p id="commitParent"></p>
+                </div>
+                <div class="info-item">
+                    <h3>Root Tree</h3>
+                    <p id="commitRootTree"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="directory-tree" id="directoryTree">
+            <div class="tree-header">
+                <h2>📁 Directory Structure</h2>
+                <div class="controls">
+                    <label>
+                        <input type="checkbox" id="showSymlinks" />
+                        Show symlinks (may be slow for large directories)
+                    </label>
+                </div>
+                <div class="stats" id="treeStats"></div>
+            </div>
+            <div id="treeContainer"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { OSTreeSimpleParser } from './src/ostree-simple-parser.js';
+
+        class OSTreeExplorer {
+            constructor() {
+                this.parser = new OSTreeSimpleParser();
+                this.baseUrl = '';
+                this.cache = new Map();
+                this.commitData = null;
+                this.rootTreeChecksum = null;
+            }
+
+            async fetchObject(url) {
+                if (this.cache.has(url)) {
+                    return this.cache.get(url);
+                }
+
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    
+                    const arrayBuffer = await response.arrayBuffer();
+                    const data = new Uint8Array(arrayBuffer);
+                    
+                    this.cache.set(url, data);
+                    return data;
+                } catch (error) {
+                    console.error(`Error fetching ${url}:`, error.message);
+                    throw error;
+                }
+            }
+
+            extractBaseUrl(commitUrl) {
+                const url = new URL(commitUrl);
+                const pathParts = url.pathname.split('/');
+                
+                const objectsIndex = pathParts.indexOf('objects');
+                if (objectsIndex !== -1) {
+                    pathParts.splice(objectsIndex);
+                    url.pathname = pathParts.join('/') + '/';
+                }
+                
+                return url.toString();
+            }
+
+            getObjectUrl(checksum, extension = '') {
+                const dir = checksum.substring(0, 2);
+                const file = checksum.substring(2);
+                return `${this.baseUrl}objects/${dir}/${file}${extension}`;
+            }
+
+            getFileUrl(checksum) {
+                // checksum is already a hex string from parseDirtreeFromChecksum
+                const hash = typeof checksum === 'string' ? checksum : this.bytesToHex(checksum);
+                const dir = hash.substring(0, 2);
+                const filename = hash.substring(2);
+                return `${this.baseUrl}objects/${dir}/${filename}.filez`;
+            }
+
+
+            async parseCommitFromUrl(commitUrl) {
+                this.baseUrl = this.extractBaseUrl(commitUrl);
+                const commitData = await this.fetchObject(commitUrl);
+                const result = this.parser.parseCommit(commitData);
+                
+                return {
+                    metadata: result.metadata || {},
+                    parent: this.bytesToHex(result.parentChecksum || []),
+                    relatedObjects: result.relatedObjects || [],
+                    subject: result.subject || '',
+                    body: result.body || '',
+                    timestamp: result.timestamp || 0,
+                    rootTreeContents: this.bytesToHex(result.rootTreeContents || []),
+                    rootTreeMetadata: this.bytesToHex(result.rootTreeMetadata || [])
+                };
+            }
+
+            async parseDirtreeFromChecksum(checksum) {
+                const dirtreeUrl = this.getObjectUrl(checksum, '.dirtree');
+                console.log('Fetching dirtree from:', dirtreeUrl);
+                const dirtreeData = await this.fetchObject(dirtreeUrl);
+                console.log('Fetched dirtree data:', dirtreeData.length, 'bytes');
+                
+                const result = this.parser.parseDirtree(dirtreeData);
+                console.log('Parsed dirtree result:', result);
+                console.log('Files:', result.files);
+                console.log('Directories:', result.directories);
+                
+                if (result.files && result.files.length > 0) {
+                    console.log('First file:', result.files[0]);
+                    console.log('First file name:', result.files[0][0]);
+                    console.log('First file checksum:', result.files[0][1]);
+                }
+                
+                return {
+                    files: (result.files || []).map(file => ({
+                        name: file[0], // string (filename)
+                        checksum: this.bytesToHex(file[1] || []) // byte array (checksum)
+                    })),
+                    directories: (result.directories || []).map(dir => ({
+                        name: dir[0], // string (dirname)
+                        treeChecksum: this.bytesToHex(dir[1] || []), // byte array (tree checksum)
+                        metaChecksum: this.bytesToHex(dir[2] || []) // byte array (meta checksum)
+                    }))
+                };
+            }
+
+            bytesToHex(bytes) {
+                if (!bytes || !Array.isArray(bytes)) {
+                    console.warn('bytesToHex called with invalid bytes:', bytes);
+                    return '';
+                }
+                return bytes.map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+
+        }
+
+        // UI Management
+        class OSTreeUI {
+            constructor() {
+                this.explorer = new OSTreeExplorer();
+                this.setupEventListeners();
+            }
+
+            setupEventListeners() {
+                const exploreBtn = document.getElementById('exploreBtn');
+                const urlInput = document.getElementById('commitUrl');
+                
+                exploreBtn.addEventListener('click', () => this.exploreRepository());
+                urlInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') {
+                        this.exploreRepository();
+                    }
+                });
+            }
+
+            showLoading() {
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('error').style.display = 'none';
+                document.getElementById('commitInfo').style.display = 'none';
+                document.getElementById('directoryTree').style.display = 'none';
+            }
+
+            hideLoading() {
+                document.getElementById('loading').style.display = 'none';
+            }
+
+            showError(message) {
+                document.getElementById('error').textContent = message;
+                document.getElementById('error').style.display = 'block';
+            }
+
+            showCommitInfo(commit) {
+                document.getElementById('commitSubject').textContent = commit.subject;
+                document.getElementById('commitTimestamp').textContent = new Date(commit.timestamp * 1000).toLocaleString();
+                document.getElementById('commitParent').textContent = commit.parent || 'None';
+                document.getElementById('commitRootTree').textContent = commit.rootTreeContents;
+                document.getElementById('commitInfo').style.display = 'block';
+            }
+
+            showDirectoryTree() {
+                document.getElementById('directoryTree').style.display = 'block';
+            }
+
+            async detectSymlink(checksum) {
+                try {
+                    const fileUrl = this.explorer.getFileUrl(checksum);
+                    
+                    // Step 1: Get first 4 bytes to read header size
+                    const headerSizeResponse = await fetch(fileUrl, {
+                        headers: { 'Range': 'bytes=0-3' }
+                    });
+                    if (!headerSizeResponse.ok) {
+                        return null; // Can't determine if it's a symlink
+                    }
+                    
+                    const headerSizeData = new Uint8Array(await headerSizeResponse.arrayBuffer());
+                    // Parse header size (big-endian 32-bit integer)
+                    const headerSize = (headerSizeData[0] << 24) | (headerSizeData[1] << 16) | (headerSizeData[2] << 8) | headerSizeData[3];
+                    
+                    // Step 2: Fetch the header (4 bytes header size + 4 bytes padding + header size)
+                    const headerStart = 8;
+                    const headerEnd = headerStart + headerSize - 1;
+                    const headerResponse = await fetch(fileUrl, {
+                        headers: { 'Range': `bytes=${headerStart}-${headerEnd}` }
+                    });
+                    if (!headerResponse.ok) {
+                        return null; // Can't determine if it's a symlink
+                    }
+                    
+                    const headerData = new Uint8Array(await headerResponse.arrayBuffer());
+                    
+                    // Step 3: Parse the header to check if it's a symlink
+                    const header = this.explorer.parser.parseCompressedFileHeader(headerData);
+                    
+                    // Check if it's a symlink (symlink target is not empty)
+                    if (header.symlinkTarget && header.symlinkTarget.length > 0) {
+                        return header.symlinkTarget;
+                    }
+                    
+                    return null; // Not a symlink
+                } catch (error) {
+                    console.warn(`Could not detect symlink for ${checksum}:`, error);
+                    return null;
+                }
+            }
+
+            async downloadFile(checksum, filename, button) {
+                try {
+                    const fileUrl = this.explorer.getFileUrl(checksum);
+                    console.log(`Downloading file: ${filename} from ${fileUrl}`);
+                    
+                    // Show loading indicator
+                    const originalText = button.textContent;
+                    button.textContent = '⏳';
+                    button.disabled = true;
+                    
+                    // Fetch the compressed file
+                    const response = await fetch(fileUrl);
+                    if (!response.ok) {
+                        throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`);
+                    }
+                    
+                    // Get the compressed file data
+                    const arrayBuffer = await response.arrayBuffer();
+                    const data = new Uint8Array(arrayBuffer);
+                    
+                    console.log(`Fetched compressed file: ${data.length} bytes`);
+                    
+                    // Parse OSTree file format and decompress using the library
+                    const decompressedData = await this.explorer.parser.parseCompressedFile(data);
+                    
+                    console.log(`Decompressed file: ${decompressedData.length} bytes`);
+                    
+                    // Create download blob with decompressed data
+                    const blob = new Blob([decompressedData]);
+                    
+                    // Create download link
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(url);
+                    
+                    console.log(`Successfully downloaded: ${filename} (${decompressedData.length} bytes)`);
+                    
+                    // Show success indicator briefly
+                    button.textContent = '✅';
+                    setTimeout(() => {
+                        button.textContent = originalText;
+                        button.disabled = false;
+                    }, 1000);
+                    
+                } catch (error) {
+                    console.error(`Error downloading file ${filename}:`, error);
+                    alert(`Failed to download ${filename}: ${error.message}`);
+                    
+                    // Reset button on error
+                    button.textContent = originalText;
+                    button.disabled = false;
+                }
+            }
+
+
+            createTreeItem(name, type, checksum = null, onClick = null) {
+                const item = document.createElement('div');
+                item.className = `tree-item ${type}`;
+                
+                const icon = document.createElement('span');
+                icon.className = 'tree-icon';
+                icon.textContent = type === 'directory' ? '📁' : '📄';
+                
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'tree-name';
+                nameSpan.textContent = name;
+                
+                item.appendChild(icon);
+                item.appendChild(nameSpan);
+                
+                // Add download button for files
+                if (type === 'file' && checksum) {
+                    const downloadBtn = document.createElement('button');
+                    downloadBtn.className = 'download-btn';
+                    downloadBtn.textContent = '⬇️';
+                    downloadBtn.title = 'Download file';
+                    downloadBtn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        await this.downloadFile(checksum, name, downloadBtn);
+                    });
+                    item.appendChild(downloadBtn);
+                }
+                
+                if (onClick) {
+                    item.addEventListener('click', onClick);
+                }
+                
+                return item;
+            }
+
+            async createTreeItemWithSymlink(name, type, checksum = null, onClick = null) {
+                const item = await this.createTreeItem(name, type, checksum, onClick);
+                
+                // Check if symlink detection is enabled and this is a file
+                const showSymlinks = document.getElementById('showSymlinks').checked;
+                if (showSymlinks && type === 'file' && checksum) {
+                    // Add loading indicator for symlink detection
+                    const symlinkSpan = document.createElement('span');
+                    symlinkSpan.className = 'symlink-info';
+                    symlinkSpan.textContent = '🔍';
+                    symlinkSpan.title = 'Checking for symlink...';
+                    item.appendChild(symlinkSpan);
+                    
+                    // Detect symlink asynchronously
+                    this.detectSymlink(checksum).then(symlinkTarget => {
+                        if (symlinkTarget) {
+                            symlinkSpan.textContent = `🔗 → ${symlinkTarget}`;
+                            symlinkSpan.title = `Symlink to: ${symlinkTarget}`;
+                            symlinkSpan.className = 'symlink-info symlink';
+                            
+                            // Hide download button for symlinks
+                            const downloadBtn = item.querySelector('.download-btn');
+                            if (downloadBtn) {
+                                downloadBtn.style.display = 'none';
+                            }
+                        } else {
+                            symlinkSpan.textContent = '';
+                            symlinkSpan.title = '';
+                        }
+                    }).catch(error => {
+                        console.warn(`Failed to detect symlink for ${name}:`, error);
+                        symlinkSpan.textContent = '';
+                        symlinkSpan.title = '';
+                    });
+                }
+                
+                return item;
+            }
+
+            async loadDirectoryContents(checksum, container, path = '') {
+                try {
+                    // Show loading indicator
+                    const loadingItem = document.createElement('div');
+                    loadingItem.className = 'loading-item';
+                    loadingItem.textContent = 'Loading...';
+                    container.appendChild(loadingItem);
+
+                    const dirtree = await this.explorer.parseDirtreeFromChecksum(checksum);
+                    
+                    // Remove loading indicator
+                    container.removeChild(loadingItem);
+
+                    if (dirtree.files.length === 0 && dirtree.directories.length === 0) {
+                        const emptyItem = document.createElement('div');
+                        emptyItem.className = 'empty-directory';
+                        emptyItem.textContent = '(empty directory)';
+                        container.appendChild(emptyItem);
+                        return;
+                    }
+
+                    // Add files
+                    for (const file of dirtree.files) {
+                        const fileItem = await this.createTreeItemWithSymlink(file.name, 'file', file.checksum);
+                        container.appendChild(fileItem);
+                    }
+                    
+                    // Add directories
+                    for (const dir of dirtree.directories) {
+                        const dirItem = await this.createTreeItemWithSymlink(dir.name, 'directory', dir.treeChecksum, async (e) => {
+                            e.stopPropagation();
+                            
+                            const childrenContainer = dirItem.nextElementSibling;
+                            if (childrenContainer && childrenContainer.classList.contains('tree-children')) {
+                                // Toggle existing children
+                                childrenContainer.classList.toggle('expanded');
+                                dirItem.classList.toggle('expanded');
+                            } else {
+                                // Create new children container
+                                const newContainer = document.createElement('div');
+                                newContainer.className = 'tree-children expanded';
+                                dirItem.parentNode.insertBefore(newContainer, dirItem.nextSibling);
+                                
+                                dirItem.classList.add('expanded');
+                                
+                                // Load directory contents
+                                await this.loadDirectoryContents(dir.treeChecksum, newContainer, `${path}/${dir.name}`);
+                            }
+                        });
+                        
+                        container.appendChild(dirItem);
+                    }
+
+                } catch (error) {
+                    // Remove loading indicator
+                    const loadingItem = container.querySelector('.loading-item');
+                    if (loadingItem) {
+                        container.removeChild(loadingItem);
+                    }
+                    
+                    const errorItem = document.createElement('div');
+                    errorItem.className = 'loading-item';
+                    errorItem.textContent = `Error loading directory: ${error.message}`;
+                    errorItem.style.color = '#dc3545';
+                    container.appendChild(errorItem);
+                }
+            }
+
+            async exploreRepository() {
+                const urlInput = document.getElementById('commitUrl');
+                const commitUrl = urlInput.value.trim();
+                
+                if (!commitUrl) {
+                    this.showError('Please enter a commit URL');
+                    return;
+                }
+
+                this.showLoading();
+
+                try {
+                    console.log('Parsing commit from URL:', commitUrl);
+                    const commit = await this.explorer.parseCommitFromUrl(commitUrl);
+                    console.log('Parsed commit:', commit);
+                    
+                    this.explorer.commitData = commit;
+                    this.explorer.rootTreeChecksum = commit.rootTreeContents;
+                    
+                    this.hideLoading();
+                    this.showCommitInfo(commit);
+                    this.showDirectoryTree();
+                    
+                    // Load root directory
+                    const treeContainer = document.getElementById('treeContainer');
+                    treeContainer.innerHTML = '';
+                    
+                    const rootItem = this.createTreeItem('/', 'directory', commit.rootTreeContents, async (e) => {
+                        e.stopPropagation();
+                        
+                        const childrenContainer = rootItem.nextElementSibling;
+                        if (childrenContainer && childrenContainer.classList.contains('tree-children')) {
+                            childrenContainer.classList.toggle('expanded');
+                            rootItem.classList.toggle('expanded');
+                        } else {
+                            const newContainer = document.createElement('div');
+                            newContainer.className = 'tree-children expanded';
+                            rootItem.parentNode.insertBefore(newContainer, rootItem.nextSibling);
+                            
+                            rootItem.classList.add('expanded');
+                            await this.loadDirectoryContents(commit.rootTreeContents, newContainer, '/');
+                        }
+                    });
+                    
+                    treeContainer.appendChild(rootItem);
+                    
+                    // Update stats
+                    document.getElementById('treeStats').textContent = 'Click to explore';
+                    
+                } catch (error) {
+                    this.hideLoading();
+                    this.showError(`Failed to explore repository: ${error.message}`);
+                }
+            }
+        }
+
+        // Initialize the UI
+        const ui = new OSTreeUI();
+        
+        // Add event listener for symlink toggle
+        document.getElementById('showSymlinks').addEventListener('change', () => {
+            // Refresh the current tree view if it exists
+            const treeContainer = document.getElementById('treeContainer');
+            if (treeContainer && treeContainer.children.length > 0) {
+                // Find the root item and re-expand it to refresh symlink info
+                const rootItem = treeContainer.querySelector('.tree-item.directory');
+                if (rootItem && rootItem.classList.contains('expanded')) {
+                    // Trigger a re-expand to refresh symlink detection
+                    rootItem.click();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
