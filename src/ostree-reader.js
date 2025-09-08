@@ -4,17 +4,11 @@
  * High-level functions for parsing OSTree commit and dirtree files
  */
 
-import { GVariantParser } from './gvariant-parser.js';
-import { OSTreeParser } from './ostree-parser.js';
-import { GVariantSimpleParser } from './gvariant-simple.js';
 import { OSTreeSimpleParser } from './ostree-simple-parser.js';
 
 export class OSTreeReader {
   constructor() {
-    this.parser = new GVariantParser();
-    this.ostreeParser = new OSTreeParser();
-    this.simpleParser = new GVariantSimpleParser();
-    this.ostreeSimpleParser = new OSTreeSimpleParser();
+    this.parser = new OSTreeSimpleParser();
   }
 
   /**
@@ -24,7 +18,7 @@ export class OSTreeReader {
    */
   async parseCommitFile(commitData) {
     // Use the simple OSTree parser
-    const parsed = this.ostreeSimpleParser.parseCommit(commitData);
+    const parsed = this.parser.parseCommit(commitData);
 
     return {
       metadata: parsed.metadata,
@@ -45,7 +39,7 @@ export class OSTreeReader {
    */
   async parseDirtreeFile(dirtreeData) {
     // Use the simple OSTree parser
-    const parsed = this.ostreeSimpleParser.parseDirtree(dirtreeData);
+    const parsed = this.parser.parseDirtree(dirtreeData);
 
     return {
       files: this.parseFiles(parsed.files),
