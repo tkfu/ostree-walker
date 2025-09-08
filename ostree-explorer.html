@@ -223,6 +223,7 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            justify-content: space-between;
         }
 
         .tree-item:hover {
@@ -275,16 +276,30 @@
             transform: none;
         }
         
-        .symlink-info {
+        .metadata-info {
             font-size: 12px;
             color: #6c757d;
-            margin-left: 8px;
             font-style: italic;
         }
         
-        .symlink-info.symlink {
+        .file-metadata {
+            font-size: 11px;
+            color: #6c757d;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        
+        .symlink-indicator {
             color: #007bff;
             font-weight: 500;
+            font-style: italic;
+        }
+        
+        .metadata-details {
+            color: #6c757d;
+            font-family: monospace;
+            font-size: 10px;
         }
 
         .tree-children {
@@ -384,7 +399,7 @@
                 <div class="controls">
                     <label>
                         <input type="checkbox" id="showSymlinks" />
-                        Show symlinks (may be slow for large directories)
+                        Show file metadata (size, permissions, symlinks)
                     </label>
                 </div>
                 <div class="stats" id="treeStats"></div>
@@ -559,7 +574,29 @@
                 document.getElementById('directoryTree').style.display = 'block';
             }
 
-            async detectSymlink(checksum) {
+            formatFileSize(bytes) {
+                if (bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+            }
+
+            formatMode(mode) {
+                // Convert to octal and format as rwxrwxrwx
+                const octal = mode.toString(8);
+                const permissions = octal.slice(-3); // Get last 3 digits
+                let result = '';
+                for (let i = 0; i < 3; i++) {
+                    const digit = parseInt(permissions[i]);
+                    result += (digit & 4) ? 'r' : '-';
+                    result += (digit & 2) ? 'w' : '-';
+                    result += (digit & 1) ? 'x' : '-';
+                }
+                return result;
+            }
+
+            async getFileMetadata(checksum) {
                 try {
                     const fileUrl = this.explorer.getFileUrl(checksum);
                     
@@ -568,7 +605,7 @@
                         headers: { 'Range': 'bytes=0-3' }
                     });
                     if (!headerSizeResponse.ok) {
-                        return null; // Can't determine if it's a symlink
+                        return null; // Can't get metadata
                     }
                     
                     const headerSizeData = new Uint8Array(await headerSizeResponse.arrayBuffer());
@@ -582,22 +619,25 @@
                         headers: { 'Range': `bytes=${headerStart}-${headerEnd}` }
                     });
                     if (!headerResponse.ok) {
-                        return null; // Can't determine if it's a symlink
+                        return null; // Can't get metadata
                     }
                     
                     const headerData = new Uint8Array(await headerResponse.arrayBuffer());
                     
-                    // Step 3: Parse the header to check if it's a symlink
+                    // Step 3: Parse the header to get all metadata
                     const header = this.explorer.parser.parseCompressedFileHeader(headerData);
                     
-                    // Check if it's a symlink (symlink target is not empty)
-                    if (header.symlinkTarget && header.symlinkTarget.length > 0) {
-                        return header.symlinkTarget;
-                    }
-                    
-                    return null; // Not a symlink
+                    return {
+                        size: header.size,
+                        uid: header.uid,
+                        gid: header.gid,
+                        mode: header.mode,
+                        rdev: header.rdev,
+                        symlinkTarget: header.symlinkTarget,
+                        isSymlink: header.symlinkTarget && header.symlinkTarget.length > 0
+                    };
                 } catch (error) {
-                    console.warn(`Could not detect symlink for ${checksum}:`, error);
+                    console.warn(`Could not get metadata for ${checksum}:`, error);
                     return null;
                 }
             }
@@ -666,6 +706,14 @@
                 const item = document.createElement('div');
                 item.className = `tree-item ${type}`;
                 
+                // Left side: icon, name, and metadata (will be added later)
+                const leftSide = document.createElement('div');
+                leftSide.className = 'tree-left';
+                leftSide.style.display = 'flex';
+                leftSide.style.alignItems = 'center';
+                leftSide.style.gap = '10px';
+                leftSide.style.flex = '1';
+                
                 const icon = document.createElement('span');
                 icon.className = 'tree-icon';
                 icon.textContent = type === 'directory' ? '📁' : '📄';
@@ -674,8 +722,13 @@
                 nameSpan.className = 'tree-name';
                 nameSpan.textContent = name;
                 
-                item.appendChild(icon);
-                item.appendChild(nameSpan);
+                leftSide.appendChild(icon);
+                leftSide.appendChild(nameSpan);
+                item.appendChild(leftSide);
+                
+                // Right side: download button
+                const rightSide = document.createElement('div');
+                rightSide.className = 'tree-right';
                 
                 // Add download button for files
                 if (type === 'file' && checksum) {
@@ -687,8 +740,10 @@
                         e.stopPropagation();
                         await this.downloadFile(checksum, name, downloadBtn);
                     });
-                    item.appendChild(downloadBtn);
+                    rightSide.appendChild(downloadBtn);
                 }
+                
+                item.appendChild(rightSide);
                 
                 if (onClick) {
                     item.addEventListener('click', onClick);
@@ -703,33 +758,53 @@
                 // Check if symlink detection is enabled and this is a file
                 const showSymlinks = document.getElementById('showSymlinks').checked;
                 if (showSymlinks && type === 'file' && checksum) {
-                    // Add loading indicator for symlink detection
-                    const symlinkSpan = document.createElement('span');
-                    symlinkSpan.className = 'symlink-info';
-                    symlinkSpan.textContent = '🔍';
-                    symlinkSpan.title = 'Checking for symlink...';
-                    item.appendChild(symlinkSpan);
+                    const leftSide = item.querySelector('.tree-left');
                     
-                    // Detect symlink asynchronously
-                    this.detectSymlink(checksum).then(symlinkTarget => {
-                        if (symlinkTarget) {
-                            symlinkSpan.textContent = `🔗 → ${symlinkTarget}`;
-                            symlinkSpan.title = `Symlink to: ${symlinkTarget}`;
-                            symlinkSpan.className = 'symlink-info symlink';
+                    // Add loading indicator for metadata detection
+                    const metadataSpan = document.createElement('span');
+                    metadataSpan.className = 'metadata-info';
+                    metadataSpan.textContent = '🔍';
+                    metadataSpan.title = 'Loading metadata...';
+                    leftSide.appendChild(metadataSpan);
+                    
+                    // Get file metadata asynchronously
+                    this.getFileMetadata(checksum).then(metadata => {
+                        if (metadata) {
+                            // Create metadata display
+                            const metadataDiv = document.createElement('div');
+                            metadataDiv.className = 'file-metadata';
                             
-                            // Hide download button for symlinks
-                            const downloadBtn = item.querySelector('.download-btn');
-                            if (downloadBtn) {
-                                downloadBtn.style.display = 'none';
+                            if (metadata.isSymlink) {
+                                metadataDiv.innerHTML = `
+                                    <span class="symlink-indicator">🔗 → ${metadata.symlinkTarget}</span>
+                                    <span class="metadata-details">
+                                        Mode: ${this.formatMode(metadata.mode)}
+                                    </span>
+                                `;
+                                
+                                // Hide download button for symlinks
+                                const downloadBtn = item.querySelector('.download-btn');
+                                if (downloadBtn) {
+                                    downloadBtn.style.display = 'none';
+                                }
+                            } else {
+                                metadataDiv.innerHTML = `
+                                    <span class="metadata-details">
+                                        Size: ${this.formatFileSize(metadata.size)} | 
+                                        Mode: ${this.formatMode(metadata.mode)}
+                                    </span>
+                                `;
                             }
+                            
+                            // Replace loading indicator with metadata
+                            leftSide.replaceChild(metadataDiv, metadataSpan);
                         } else {
-                            symlinkSpan.textContent = '';
-                            symlinkSpan.title = '';
+                            // Remove loading indicator if metadata couldn't be loaded
+                            leftSide.removeChild(metadataSpan);
                         }
                     }).catch(error => {
-                        console.warn(`Failed to detect symlink for ${name}:`, error);
-                        symlinkSpan.textContent = '';
-                        symlinkSpan.title = '';
+                        console.warn(`Failed to get metadata for ${name}:`, error);
+                        leftSide.removeChild(metadataSpan);
                     });
                 }
                 
