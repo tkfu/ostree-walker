@@ -273,4 +273,65 @@ describe('Simple OSTree Repository', () => {
       }
     }
   });
+
+  it('should parse compressed file objects correctly', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    
+    // First, we need to find the checksum for /dir2/file2.txt
+    // We'll navigate through the directory structure to find it
+    
+    // Read the commit file
+    const commitPath = path.join(__dirname, 'fixtures/simple-ostree-repo/objects/fd/83c9d901a55be65d5e57e752f53fea62a82bfac2e55f53a0cb0bf94622f4cb.commit');
+    const commitData = new Uint8Array(fs.readFileSync(commitPath));
+    const commit = await reader.parseCommitFile(commitData);
+    
+    // Get the root dirtree checksum
+    const rootTreeHex = commit.rootTreeContents;
+    
+    // Read the root dirtree
+    const rootDirtreePath = path.join(__dirname, `fixtures/simple-ostree-repo/objects/${rootTreeHex.substring(0, 2)}/${rootTreeHex.substring(2)}.dirtree`);
+    const rootDirtreeData = new Uint8Array(fs.readFileSync(rootDirtreePath));
+    const rootDirtree = await reader.parseDirtreeFile(rootDirtreeData);
+    
+    // Find dir2 in the root dirtree
+    const dir2Entry = rootDirtree.directories.find(dir => dir.name === 'dir2');
+    expect(dir2Entry).toBeDefined();
+    expect(dir2Entry.name).toBe('dir2');
+    
+    // Get dir2's dirtree checksum
+    const dir2TreeHex = dir2Entry.treeChecksum;
+    
+    // Read dir2's dirtree
+    const dir2DirtreePath = path.join(__dirname, `fixtures/simple-ostree-repo/objects/${dir2TreeHex.substring(0, 2)}/${dir2TreeHex.substring(2)}.dirtree`);
+    const dir2DirtreeData = new Uint8Array(fs.readFileSync(dir2DirtreePath));
+    const dir2Dirtree = await reader.parseDirtreeFile(dir2DirtreeData);
+    
+    // Find file2.txt in dir2
+    const file2Entry = dir2Dirtree.files.find(file => file.name === 'file2.txt');
+    expect(file2Entry).toBeDefined();
+    expect(file2Entry.name).toBe('file2.txt');
+    
+    // Get file2.txt's checksum
+    const file2Hex = file2Entry.checksum;
+    
+    // Read the compressed file
+    const file2Path = path.join(__dirname, `fixtures/simple-ostree-repo/objects/${file2Hex.substring(0, 2)}/${file2Hex.substring(2)}.filez`);
+    const file2Data = new Uint8Array(fs.readFileSync(file2Path));
+    
+    // Parse and decompress the file using the parser directly
+    const decompressedData = await reader.parser.parseCompressedFile(file2Data);
+    
+    // Convert to string and verify it's ASCII text
+    const textDecoder = new TextDecoder('utf-8');
+    const fileContent = textDecoder.decode(decompressedData);
+    
+    // Verify the content
+    expect(fileContent).toBeDefined();
+    expect(fileContent.length).toBeGreaterThan(0);
+    expect(fileContent).toMatch(/^[\x20-\x7E\s]*$/); // ASCII printable characters and whitespace
+    
+    console.log('Decompressed file content:', fileContent);
+    console.log('File size:', decompressedData.length, 'bytes');
+  });
 });

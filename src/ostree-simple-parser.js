@@ -84,8 +84,9 @@ export class OSTreeSimpleParser {
     const rootTreeContents = Array.from(data.slice(pos, rootTreeContentsEnd));
     pos = rootTreeContentsEnd;
     
-    // Parse ay (root tree metadata) - fixed width, 32 bytes (last element, no framing offset)
-    const rootTreeMetadata = Array.from(data.slice(pos, pos + 32));
+    // Parse ay (root tree metadata) - last element, read to end but stop before framing offsets
+    const framingOffsetSectionStart = structureSize - (numFramingOffsets * offsetSize);
+    const rootTreeMetadata = Array.from(data.slice(pos, framingOffsetSectionStart));
     
     return {
       metadata,
@@ -232,6 +233,10 @@ export class OSTreeSimpleParser {
       case 's': // string
       case 'ay': // byte array
         return 1;
+      case 'u': // 32-bit unsigned integer
+        return 4;
+      case 't': // 64-bit unsigned integer (timestamp)
+        return 8;
       case 'say': // structure (string, byte array)
       case 'sayay': // structure (string, byte array, byte array)
         return 1; // alignment of container is max alignment of children
@@ -360,25 +365,167 @@ export class OSTreeSimpleParser {
   }
 
   /**
-   * Find a string in the data
-   * @param {Uint8Array} data - The data to search
-   * @param {string} str - The string to find
-   * @returns {number} The position of the string, or -1 if not found
+   * Parse an OSTree compressed file (.filez)
+   * Format: 4-byte header size + 4-byte padding + GVariant header (tuuuusa(ayay)) + zlib-compressed content
+   * @param {Uint8Array} data - The compressed file data
+   * @returns {Promise<Uint8Array>} The decompressed file content
    */
-  findString(data, str) {
-    const strBytes = new TextEncoder().encode(str);
-    for (let i = 0; i <= data.length - strBytes.length; i++) {
-      let match = true;
-      for (let j = 0; j < strBytes.length; j++) {
-        if (data[i + j] !== strBytes[j]) {
-          match = false;
-          break;
+  async parseCompressedFile(data) {
+    // Parse OSTree file format:
+    // 4-byte header size (big-endian) + 4-byte padding + GVariant header + zlib-compressed content
+    
+    let pos = 0;
+    
+    // Read header size (4 bytes, big-endian)
+    const headerSize = (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
+    pos += 4;
+    
+    // Skip 4-byte padding
+    pos += 4;
+    
+    // Parse GVariant header (tuuuusa(ayay))
+    const headerData = data.slice(pos, pos + headerSize);
+    const header = this.parseCompressedFileHeader(headerData);
+    pos += headerSize;
+    
+    // The rest is zlib-compressed content
+    const compressedData = data.slice(pos);
+    
+    // Decompress using raw zlib format
+    return await this.decompressRawZlib(compressedData);
+  }
+
+  /**
+   * Parse the compressed file header GVariant (tuuuusa(ayay))
+   * @param {Uint8Array} data - The header data
+   * @returns {Object} Parsed header information
+   */
+  parseCompressedFileHeader(data) {
+    // Parse structure (tuuuusa(ayay))
+    const structureSize = data.length;
+    const offsetSize = this.getFramingOffsetSize(structureSize);
+    
+    // For structure (tuuuusa(ayay)):
+    // - t - fixed width (size)
+    // - u - fixed width (uid)
+    // - u - fixed width (gid) 
+    // - u - fixed width (mode)
+    // - u - fixed width (rdev)
+    // - s - variable width (symlink target)
+    // - a(ayay) - variable width (xattrs) - last element, no framing offset
+    
+    // Read framing offsets from the end (in reverse order)
+    const framingOffsets = [];
+    
+    // Count elements that need framing offsets:
+    // s, a(ayay) = 2 elements need framing offsets
+    // t, u, u, u, u (fixed width) don't need framing offsets
+    const numFramingOffsets = 2;
+    const framingOffsetStart = structureSize - (numFramingOffsets * offsetSize);
+    
+    for (let i = 0; i < numFramingOffsets; i++) {
+      const value = this.readFramingOffset(data, framingOffsetStart + i * offsetSize, offsetSize);
+      framingOffsets.unshift(value);
+    }
+    
+    let pos = 0;
+    let offsetIndex = 0;
+    
+    // Parse t (size) - fixed width, 8 bytes, big-endian
+    pos = this.alignUp(pos, 8); // t has alignment of 8
+    const size = this.parseTimestamp(data.slice(pos, pos + 8));
+    pos += 8;
+    
+    // Parse u (uid) - fixed width, 4 bytes, big-endian
+    pos = this.alignUp(pos, 4); // u has alignment of 4
+    const uid = this.parseUint32(data.slice(pos, pos + 4));
+    pos += 4;
+    
+    // Parse u (gid) - fixed width, 4 bytes, big-endian
+    pos = this.alignUp(pos, 4);
+    const gid = this.parseUint32(data.slice(pos, pos + 4));
+    pos += 4;
+    
+    // Parse u (mode) - fixed width, 4 bytes, big-endian
+    pos = this.alignUp(pos, 4);
+    const mode = this.parseUint32(data.slice(pos, pos + 4));
+    pos += 4;
+    
+    // Parse u (rdev) - fixed width, 4 bytes, big-endian
+    pos = this.alignUp(pos, 4);
+    const rdev = this.parseUint32(data.slice(pos, pos + 4));
+    pos += 4;
+    
+    // Parse s (symlink target)
+    const symlinkEnd = framingOffsets[offsetIndex++];
+    const symlinkTarget = this.parseString(data.slice(pos, symlinkEnd));
+    pos = symlinkEnd;
+    
+    // Parse a(ayay) (xattrs) - last element, read to end (no framing offset)
+    const xattrsData = data.slice(pos);
+    const xattrs = this.parseVariableWidthArray(xattrsData, 'ayay');
+    
+    return {
+      size,
+      uid,
+      gid,
+      mode,
+      rdev,
+      symlinkTarget,
+      xattrs
+    };
+  }
+
+  /**
+   * Parse a 32-bit unsigned integer (big-endian)
+   * @param {Uint8Array} data - The data (4 bytes)
+   * @returns {number} The parsed value
+   */
+  parseUint32(data) {
+    return (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+  }
+
+  /**
+   * Decompress raw zlib data using browser's DecompressionStream API
+   * @param {Uint8Array} compressedData - The compressed data
+   * @returns {Promise<Uint8Array>} The decompressed data
+   */
+  async decompressRawZlib(compressedData) {
+    try {
+      // Use the browser's built-in DecompressionStream API with 'deflate-raw' format
+      // This matches G_ZLIB_COMPRESSOR_FORMAT_RAW used by OSTree
+      const stream = new DecompressionStream('deflate-raw');
+      const writer = stream.writable.getWriter();
+      const reader = stream.readable.getReader();
+      
+      // Write the compressed data to the stream
+      writer.write(compressedData);
+      writer.close();
+      
+      // Read the decompressed data
+      const chunks = [];
+      let done = false;
+      while (!done) {
+        const { value, done: readerDone } = await reader.read();
+        done = readerDone;
+        if (value) {
+          chunks.push(value);
         }
       }
-      if (match) {
-        return i;
+      
+      // Combine all chunks into a single Uint8Array
+      const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      const result = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.length;
       }
+      
+      return result;
+    } catch (error) {
+      console.error('Error decompressing raw zlib data:', error);
+      throw new Error(`Failed to decompress file: ${error.message}`);
     }
-    return -1;
   }
 }
