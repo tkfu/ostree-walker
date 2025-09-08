@@ -9,3 +9,9 @@ It also has a sample self-contained HTML file that implements a simple OSTree re
 ## Warning: Here there be AI
 
 I didn't want to write a frigging binary format parser in Javascript. I didn't want to write javascript at all. So I got Claude to do it for me. Basically none of this code was written by human hands; there was a lot of hand-holding, and Claude kept on getting confused about the fact that a "fixed-length array" in the GVariant spec is an array of fixed-length base type (but is, itself, a variable-length type). But we got there in the end, and it was actually kind of fun.
+
+## Current limitations
+
+* It doesn't parse summary files, and doesn't know about refs. You just have to pass it a URI to a .commit file, and it'll go from there
+* No error handling for stuff like CORS errors
+* Only supports OSTree repositories of type `archive` (though other types would probably work for everything except the file download and file metadata parsing; pretty sure everything about commit and dirtree objects stays the same across repository variants)
