@@ -76,7 +76,7 @@ export class OSTreeSimpleParser {
     // Parse t (timestamp) - fixed width, 8 bytes, big-endian (no framing offset needed)
     // The timestamp has alignment of 8, so we need to align pos to the next 8-byte boundary
     pos = this.alignUp(pos, 8);
-    const timestamp = this.parseTimestamp(data.slice(pos, pos + 8));
+    const timestamp = this.parseUint64(data.slice(pos, pos + 8));
     pos += 8;
     
     // Parse ay (root tree contents) - fixed width, 32 bytes
@@ -235,7 +235,7 @@ export class OSTreeSimpleParser {
         return 1;
       case 'u': // 32-bit unsigned integer
         return 4;
-      case 't': // 64-bit unsigned integer (timestamp)
+      case 't': // 64-bit unsigned integer
         return 8;
       case 'say': // structure (string, byte array)
       case 'sayay': // structure (string, byte array, byte array)
@@ -351,11 +351,11 @@ export class OSTreeSimpleParser {
   }
 
   /**
-   * Parse a timestamp (64-bit big-endian integer)
-   * @param {Uint8Array} data - The timestamp data (8 bytes)
-   * @returns {number} The timestamp value
+   * Parse a 64-bit unsigned integer (big-endian)
+   * @param {Uint8Array} data - The 64-bit integer data (8 bytes)
+   * @returns {number} The 64-bit integer value
    */
-  parseTimestamp(data) {
+  parseUint64(data) {
     // Big-endian 64-bit integer
     let value = 0;
     for (let i = 0; i < 8; i++) {
@@ -418,9 +418,9 @@ export class OSTreeSimpleParser {
     const framingOffsets = [];
     
     // Count elements that need framing offsets:
-    // s, a(ayay) = 2 elements need framing offsets
+    // s, a(ayay) = 2 elements that would need framing offsets, but a(ayay) is the last element, so no framing offset is needed
     // t, u, u, u, u (fixed width) don't need framing offsets
-    const numFramingOffsets = 2;
+    const numFramingOffsets = 1;
     const framingOffsetStart = structureSize - (numFramingOffsets * offsetSize);
     
     for (let i = 0; i < numFramingOffsets; i++) {
@@ -433,7 +433,7 @@ export class OSTreeSimpleParser {
     
     // Parse t (size) - fixed width, 8 bytes, big-endian
     pos = this.alignUp(pos, 8); // t has alignment of 8
-    const size = this.parseTimestamp(data.slice(pos, pos + 8));
+    const size = this.parseUint64(data.slice(pos, pos + 8));
     pos += 8;
     
     // Parse u (uid) - fixed width, 4 bytes, big-endian
