@@ -1,0 +1,32 @@
+{
+  "name": "js-ostree-reader",
+  "version": "1.0.0",
+  "description": "Read-only Javascript library for OSTree repositories",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest --watch",
+    "build": "rollup -c",
+    "dev": "rollup -c -w"
+  },
+  "keywords": [
+    "ostree",
+    "gvariant",
+    "filesystem",
+    "browser"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "^15.0.0",
+    "@rollup/plugin-terser": "^0.4.0",
+    "jsdom": "^26.1.0",
+    "rollup": "^4.0.0",
+    "vitest": "^1.0.0"
+  },
+  "files": [
+    "src/",
+    "dist/"
+  ]
+}
