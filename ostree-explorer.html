@@ -354,13 +354,13 @@
             <div class="input-group">
                 <input type="url" class="url-input" id="commitUrl" 
                        placeholder="Enter OSTree commit URL"
-                       value="file:///Users/jon/scratchpad/js-ostree-reader/ostree-repo/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit">
+                       value="https://tzn-ota-tdxota.s3.amazonaws.com/ostree-repo/objects/16/819f6bab6c61bda39819fcc1e3f1a345dd366a0182702febb320b80dfdd916.commit">
                 <button class="explore-btn" id="exploreBtn">Explore Repository</button>
             </div>
             <div style="margin-top: 15px; font-size: 0.9em; color: #6c757d;">
                 <strong>Examples:</strong><br>
                 • Local file: <code>file:///path/to/repo/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit</code><br>
-                • Remote HTTP: <code>https://example.com/objects/43/8edad2d50fc13e841bcc57b1afa7914b1eeed50360efb4d1d1edfcef24b64c.commit</code>
+                • Remote HTTP: <code>https://tzn-ota-tdxota.s3.amazonaws.com/ostree-repo/objects/16/819f6bab6c61bda39819fcc1e3f1a345dd366a0182702febb320b80dfdd916.commit</code>
             </div>
         </div>
 
@@ -396,12 +396,6 @@
         <div class="directory-tree" id="directoryTree">
             <div class="tree-header">
                 <h2>📁 Directory Structure</h2>
-                <div class="controls">
-                    <label>
-                        <input type="checkbox" id="showSymlinks" />
-                        Show file metadata (size, permissions, symlinks)
-                    </label>
-                </div>
                 <div class="stats" id="treeStats"></div>
             </div>
             <div id="treeContainer"></div>
@@ -752,12 +746,11 @@
                 return item;
             }
 
-            async createTreeItemWithSymlink(name, type, checksum = null, onClick = null) {
+            async createTreeItemWithMetadata(name, type, checksum = null, onClick = null) {
                 const item = await this.createTreeItem(name, type, checksum, onClick);
                 
-                // Check if symlink detection is enabled and this is a file
-                const showSymlinks = document.getElementById('showSymlinks').checked;
-                if (showSymlinks && type === 'file' && checksum) {
+                // Always show metadata for files
+                if (type === 'file' && checksum) {
                     const leftSide = item.querySelector('.tree-left');
                     
                     // Add loading indicator for metadata detection
@@ -834,13 +827,13 @@
 
                     // Add files
                     for (const file of dirtree.files) {
-                        const fileItem = await this.createTreeItemWithSymlink(file.name, 'file', file.checksum);
+                        const fileItem = await this.createTreeItemWithMetadata(file.name, 'file', file.checksum);
                         container.appendChild(fileItem);
                     }
                     
                     // Add directories
                     for (const dir of dirtree.directories) {
-                        const dirItem = await this.createTreeItemWithSymlink(dir.name, 'directory', dir.treeChecksum, async (e) => {
+                        const dirItem = await this.createTreeItemWithMetadata(dir.name, 'directory', dir.treeChecksum, async (e) => {
                             e.stopPropagation();
                             
                             const childrenContainer = dirItem.nextElementSibling;
@@ -937,20 +930,6 @@
 
         // Initialize the UI
         const ui = new OSTreeUI();
-        
-        // Add event listener for symlink toggle
-        document.getElementById('showSymlinks').addEventListener('change', () => {
-            // Refresh the current tree view if it exists
-            const treeContainer = document.getElementById('treeContainer');
-            if (treeContainer && treeContainer.children.length > 0) {
-                // Find the root item and re-expand it to refresh symlink info
-                const rootItem = treeContainer.querySelector('.tree-item.directory');
-                if (rootItem && rootItem.classList.contains('expanded')) {
-                    // Trigger a re-expand to refresh symlink detection
-                    rootItem.click();
-                }
-            }
-        });
     </script>
 </body>
 </html>
