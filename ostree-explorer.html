@@ -770,9 +770,6 @@
                             if (metadata.isSymlink) {
                                 metadataDiv.innerHTML = `
                                     <span class="symlink-indicator">🔗 → ${metadata.symlinkTarget}</span>
-                                    <span class="metadata-details">
-                                        Mode: ${this.formatMode(metadata.mode)}
-                                    </span>
                                 `;
                                 
                                 // Hide download button for symlinks
