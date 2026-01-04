@@ -8,7 +8,7 @@
  * without downloading entire images.
  */
 
-export { GVariantParser } from './gvariant-parser.js';
+export { OSTreeSimpleParser } from './ostree-simple-parser.js';
 export { OSTreeReader } from './ostree-reader.js';
 
 // Convenience functions for common use cases

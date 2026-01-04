@@ -1,14 +1,24 @@
 {
-  "name": "js-ostree-reader",
-  "version": "1.0.0",
-  "description": "Read-only Javascript library for OSTree repositories",
+  "name": "ostree-explorer",
+  "version": "0.1.0",
+  "description": "Read-only, dependency-free Javascript library for exploring OSTree repositories",
   "type": "module",
-  "main": "src/index.js",
+  "main": "./dist/index.cjs", 
+  "module": "./dist/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest --watch",
     "build": "rollup -c",
-    "dev": "rollup -c -w"
+    "dev": "rollup -c -w",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "ostree",
@@ -26,7 +36,7 @@
     "vitest": "^1.0.0"
   },
   "files": [
-    "src/",
-    "dist/"
+    "dist",
+    "src"
   ]
 }
